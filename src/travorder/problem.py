@@ -1,6 +1,7 @@
 """Problem definition for the traveling salesman problem."""
 
 from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Integral
@@ -57,24 +58,33 @@ class TspInstance:
         upper_triangle = self.distance_matrix[np.triu_indices(self.city_count, k=1)]
         return len(np.unique(upper_triangle)) == len(upper_triangle)
 
+    def validate_unique_distances(self) -> None:
+        """Require distinct distances for rank-based route encoding."""
+        if not self.has_unique_distances():
+            raise ValueError("TravOrder requires unique distances between distinct city pairs.")
+
     def validate_route(self, route: Sequence[int]) -> None:
         """Validate that a route visits every city exactly once."""
         if len(route) != self.city_count:
             raise ValueError("Route must contain exactly one entry per city.")
 
-        if any(not isinstance(city, Integral) or isinstance(city, bool) for city in route):
+        if any(
+            not isinstance(city, Integral) or isinstance(city, (bool, np.bool_)) for city in route
+        ):
             raise ValueError("Route must contain integer city indices.")
 
         if set(route) != set(range(self.city_count)):
             raise ValueError("Route must contain every city index exactly once.")
 
     def route_length(self, city_order: Sequence[int]) -> float:
-        """Return the length of the round trip visiting cities in the given order."""
-        order = np.asarray(city_order)
-        if sorted(order.tolist()) != list(range(self.city_count)):
-            raise ValueError("A route must visit every city exactly once.")
+        """Return the total length of a closed tour."""
+        self.validate_route(city_order)
 
-        # Pair each city with the next one, wrapping the last city back to the first
+        order = np.asarray(city_order, dtype=np.intp)
+
+        # Pair each city with its successor, including the return journey.
         next_in_route = np.roll(order, -1)
+
         leg_lengths = self.distance_matrix[order, next_in_route]
+
         return float(leg_lengths.sum())
