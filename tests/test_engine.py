@@ -3,7 +3,9 @@
 import numpy as np
 import pytest
 
+from travorder.encoding import decode, validate_chromosome
 from travorder.engine import (
+    create_offspring,
     evaluate_population,
     select_elites,
     tournament_selection,
@@ -28,6 +30,18 @@ def example_instance():
 @pytest.fixture
 def rng():
     return np.random.default_rng(42)
+
+
+@pytest.fixture
+def parent_population():
+    return [
+        [1, 1, 1],
+        [1, 2, 1],
+        [2, 1, 1],
+        [2, 2, 1],
+        [3, 1, 1],
+        [3, 2, 1],
+    ]
 
 
 # Population evaluation
@@ -267,4 +281,294 @@ def test_invalid_cost_arrays_are_rejected(costs, rng):
             np.asarray(costs),
             tournament_size=1,
             rng=rng,
+        )
+
+
+# Offspring generation
+
+
+@pytest.mark.parametrize("offspring_count", [0, 1, 2, 5, 6, 25])
+def test_offspring_count_is_exact(
+    example_instance,
+    parent_population,
+    offspring_count,
+    rng,
+):
+    costs = evaluate_population(example_instance, parent_population)
+
+    offspring = create_offspring(
+        parent_population,
+        costs,
+        offspring_count=offspring_count,
+        tournament_size=3,
+        crossover_rate=0.8,
+        mutation_rate=0.2,
+        rng=rng,
+    )
+
+    assert len(offspring) == offspring_count
+
+
+def test_all_offspring_are_valid(
+    example_instance,
+    parent_population,
+    rng,
+):
+    costs = evaluate_population(example_instance, parent_population)
+
+    offspring = create_offspring(
+        parent_population,
+        costs,
+        offspring_count=1000,
+        tournament_size=3,
+        crossover_rate=1.0,
+        mutation_rate=1.0,
+        rng=rng,
+    )
+
+    for chromosome in offspring:
+        validate_chromosome(
+            chromosome,
+            example_instance.city_count,
+        )
+
+        route = decode(example_instance, chromosome)
+
+        assert len(route) == example_instance.city_count
+        assert set(route) == set(range(example_instance.city_count))
+
+
+def test_offspring_do_not_modify_parent_population(
+    example_instance,
+    parent_population,
+    rng,
+):
+    original_population = [chromosome.copy() for chromosome in parent_population]
+
+    costs = evaluate_population(example_instance, parent_population)
+    original_costs = costs.copy()
+
+    offspring = create_offspring(
+        parent_population,
+        costs,
+        offspring_count=100,
+        tournament_size=3,
+        crossover_rate=1.0,
+        mutation_rate=1.0,
+        rng=rng,
+    )
+
+    offspring[0][0] = 99
+
+    assert parent_population == original_population
+    np.testing.assert_array_equal(costs, original_costs)
+
+
+def test_offspring_are_independent_of_each_other(rng):
+    population = [[1, 1, 1]]
+    costs = np.array([18.4])
+
+    offspring = create_offspring(
+        population,
+        costs,
+        offspring_count=3,
+        tournament_size=1,
+        crossover_rate=0.0,
+        mutation_rate=0.0,
+        rng=rng,
+    )
+
+    offspring[0][0] = 3
+
+    assert offspring[1] == [1, 1, 1]
+    assert offspring[2] == [1, 1, 1]
+    assert population[0] == [1, 1, 1]
+
+
+def test_zero_variation_only_copies_parents(
+    example_instance,
+    parent_population,
+    rng,
+):
+    costs = evaluate_population(example_instance, parent_population)
+
+    offspring = create_offspring(
+        parent_population,
+        costs,
+        offspring_count=100,
+        tournament_size=3,
+        crossover_rate=0.0,
+        mutation_rate=0.0,
+        rng=rng,
+    )
+
+    assert all(child in parent_population for child in offspring)
+
+
+def test_full_mutation_changes_exactly_one_gene(rng):
+    original = [1, 1, 1]
+
+    offspring = create_offspring(
+        [original],
+        np.array([18.4]),
+        offspring_count=100,
+        tournament_size=1,
+        crossover_rate=0.0,
+        mutation_rate=1.0,
+        rng=rng,
+    )
+
+    for child in offspring:
+        differences = sum(a != b for a, b in zip(original, child, strict=True))
+
+        assert differences == 1
+        assert child[-1] == 1
+
+
+def test_offspring_generation_is_reproducible(
+    example_instance,
+    parent_population,
+):
+    costs = evaluate_population(example_instance, parent_population)
+
+    def generate(seed):
+        return create_offspring(
+            parent_population,
+            costs,
+            offspring_count=50,
+            tournament_size=3,
+            crossover_rate=0.8,
+            mutation_rate=0.2,
+            rng=np.random.default_rng(seed),
+        )
+
+    assert generate(42) == generate(42)
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    ["crossover_rate", "mutation_rate"],
+)
+@pytest.mark.parametrize(
+    "invalid_value",
+    [-0.1, 1.1, np.nan, np.inf, True, "0.8"],
+)
+def test_invalid_variation_probability_is_rejected(
+    parameter,
+    invalid_value,
+    rng,
+):
+    parameters = {
+        "offspring_count": 4,
+        "tournament_size": 1,
+        "crossover_rate": 0.8,
+        "mutation_rate": 0.2,
+        "rng": rng,
+    }
+
+    parameters[parameter] = invalid_value
+
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1]],
+            np.array([18.4]),
+            **parameters,
+        )
+
+
+@pytest.mark.parametrize(
+    "offspring_count",
+    [-1, 2.5, True],
+)
+def test_invalid_offspring_count_is_rejected(
+    offspring_count,
+    rng,
+):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1]],
+            np.array([18.4]),
+            offspring_count,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_mismatched_costs(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1], [2, 2, 1]],
+            np.array([18.4]),
+            2,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_empty_population(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [],
+            np.array([]),
+            2,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_invalid_chromosome(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1], [4, 1, 1]],
+            np.array([18.4, 25.6]),
+            2,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_inconsistent_chromosome_lengths(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1], [1, 1]],
+            np.array([18.4, 25.6]),
+            2,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_nonfinite_costs(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1]],
+            np.array([np.nan]),
+            2,
+            1,
+            0.8,
+            0.2,
+            rng,
+        )
+
+
+def test_offspring_rejects_invalid_tournament_size(rng):
+    with pytest.raises(ValueError):
+        create_offspring(
+            [[1, 1, 1]],
+            np.array([18.4]),
+            2,
+            2,
+            0.8,
+            0.2,
+            rng,
         )
