@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from travorder.solver import GAConfig, GAResult, GenerationStats
+from travorder.solver import GAConfig, GAResult, GenerationStats, has_improved
 
 
 def describe(settings):
@@ -355,3 +355,11 @@ def test_mean_of_identical_costs_is_accepted_despite_rounding(mean):
     assert stats.best_cost == 18.4
     assert stats.mean_cost == mean
     assert stats.worst_cost == 18.4
+
+
+def test_floating_point_noise_is_not_an_improvement():
+    assert not has_improved(18.4, 18.4 - 2e-15)
+
+
+def test_a_real_reduction_is_an_improvement():
+    assert has_improved(18.4, 18.3)

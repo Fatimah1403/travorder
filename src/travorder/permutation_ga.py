@@ -10,7 +10,7 @@ import numpy as np
 from travorder.baselines import START_CITY, BaselineResult, BestSoFar
 from travorder.engine import select_elites, tournament_selection
 from travorder.problem import TspInstance
-from travorder.solver import GAConfig
+from travorder.solver import GAConfig, has_improved
 from travorder.validation import require_integer, require_probability
 
 
@@ -320,7 +320,7 @@ def permutation_ga(
         costs = np.concatenate((elite_costs, offspring_costs))
 
         # Check whether the global best solution improved.
-        if best.cost < previous_best_cost:
+        if has_improved(previous_best_cost, best.cost):
             stagnant_generations = 0
         else:
             stagnant_generations += 1

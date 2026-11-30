@@ -220,3 +220,7 @@ class GAResult:
         return next(
             row.evaluations for row in self.history if row.best_so_far_cost == self.best_cost
         )
+
+    def has_improved(previous_best: float, new_best: float) -> bool:
+        """Return True when new_best is lower by more than floating-point noise."""
+        return new_best < previous_best - 1e-9 * max(1.0, abs(previous_best))
