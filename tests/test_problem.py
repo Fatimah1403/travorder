@@ -179,3 +179,180 @@ def test_negative_distance_is_rejected():
 def test_invalid_matrix_shape_is_rejected():
     with pytest.raises(ValueError, match="square"):
         TspInstance(("A", "B"), np.zeros((2, 3)))
+
+
+# Random Euclidean instance generation
+
+
+@pytest.mark.parametrize("city_count", [2, 4, 9, 25, 50])
+def test_random_instance_shapes(city_count):
+    """Generated arrays must match the requested number of cities."""
+    instance = TspInstance.random_euclidean(
+        city_count,
+        np.random.default_rng(42),
+    )
+
+    assert instance.city_count == city_count
+    assert instance.coordinates.shape == (city_count, 2)
+    assert instance.distance_matrix.shape == (
+        city_count,
+        city_count,
+    )
+
+
+def test_random_coordinates_are_inside_unit_square():
+    instance = TspInstance.random_euclidean(
+        50,
+        np.random.default_rng(42),
+    )
+
+    assert np.all(instance.coordinates >= 0.0)
+    assert np.all(instance.coordinates < 1.0)
+
+
+def test_random_instance_distance_matrix_is_symmetric():
+    instance = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+
+    np.testing.assert_allclose(
+        instance.distance_matrix,
+        instance.distance_matrix.T,
+    )
+
+
+def test_random_instance_diagonal_is_zero():
+    instance = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+
+    np.testing.assert_array_equal(
+        np.diag(instance.distance_matrix),
+        np.zeros(25),
+    )
+
+
+def test_random_instance_distances_are_positive():
+    instance = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+
+    pair_distances = instance.distance_matrix[np.triu_indices(instance.city_count, k=1)]
+
+    assert np.all(pair_distances > 0.0)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_random_instances_have_unique_distances(seed):
+    instance = TspInstance.random_euclidean(
+        50,
+        np.random.default_rng(seed),
+    )
+
+    assert instance.has_unique_distances()
+
+
+def test_random_instance_is_reproducible():
+    first = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+    second = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+
+    np.testing.assert_array_equal(
+        first.coordinates,
+        second.coordinates,
+    )
+
+    np.testing.assert_array_equal(
+        first.distance_matrix,
+        second.distance_matrix,
+    )
+
+
+def test_different_seeds_generate_different_instances():
+    first = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(42),
+    )
+    second = TspInstance.random_euclidean(
+        25,
+        np.random.default_rng(43),
+    )
+
+    assert not np.array_equal(
+        first.coordinates,
+        second.coordinates,
+    )
+
+
+def test_distance_matches_euclidean_formula():
+    instance = TspInstance.random_euclidean(
+        4,
+        np.random.default_rng(42),
+    )
+
+    x1, y1 = instance.coordinates[0]
+    x2, y2 = instance.coordinates[1]
+
+    expected = np.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
+
+    assert instance.distance_matrix[0, 1] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "city_count",
+    [0, 1, -5, 4.5, True, np.bool_(True), "25"],
+)
+def test_invalid_random_city_count_is_rejected(city_count):
+    with pytest.raises(ValueError):
+        TspInstance.random_euclidean(
+            city_count,
+            np.random.default_rng(42),
+        )
+
+
+@pytest.mark.parametrize(
+    "max_attempts",
+    [0, -1, 2.5, True],
+)
+def test_invalid_max_attempts_is_rejected(max_attempts):
+    with pytest.raises(ValueError):
+        TspInstance.random_euclidean(
+            4,
+            np.random.default_rng(42),
+            max_attempts=max_attempts,
+        )
+
+
+def test_edge_based_instance_does_not_require_coordinates():
+    instance = TspInstance.from_edges(EXAMPLE_EDGES)
+
+    assert instance.coordinates is None
+
+
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        np.zeros((4, 3)),
+        np.zeros((3, 2)),
+        np.full((4, 2), np.nan),
+        np.full((4, 2), np.inf),
+        np.zeros((4, 2)),
+    ],
+)
+def test_invalid_coordinates_are_rejected(coordinates):
+    original = TspInstance.from_edges(EXAMPLE_EDGES)
+
+    with pytest.raises(ValueError):
+        TspInstance(
+            city_names=original.city_names,
+            distance_matrix=original.distance_matrix,
+            coordinates=coordinates,
+        )
