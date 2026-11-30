@@ -84,8 +84,6 @@ def test_invalid_settings_are_rejected(settings):
     with pytest.raises(ValueError):
         GAConfig(**settings)
 
-    # GenerationStats
-
 
 def make_stats(**changes):
     values = {
@@ -330,3 +328,30 @@ def test_best_so_far_is_preserved_without_elitism():
     )
 
     assert result.evaluations_to_best == 10
+
+
+@pytest.mark.parametrize(
+    "mean",
+    [
+        float(np.full(6, 18.4).mean()),
+        float(np.nextafter(18.4, np.inf)),
+        float(np.nextafter(18.4, -np.inf)),
+        18.4,
+    ],
+    ids=[
+        "computed-mean",
+        "rounded-above",
+        "rounded-below",
+        "exact-mean",
+    ],
+)
+def test_mean_of_identical_costs_is_accepted_despite_rounding(mean):
+    stats = make_stats(
+        best_cost=18.4,
+        mean_cost=mean,
+        worst_cost=18.4,
+    )
+
+    assert stats.best_cost == 18.4
+    assert stats.mean_cost == mean
+    assert stats.worst_cost == 18.4

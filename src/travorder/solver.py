@@ -4,40 +4,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from numbers import Integral, Real
 from typing import Literal
 
 import numpy as np
 
+from travorder.validation import require_finite, require_integer, require_probability
+
 StopReason = Literal["budget", "stagnation"]
 STOP_REASONS = ("budget", "stagnation")
-
-
-def _require_integer(value: object, label: str, minimum: int) -> None:
-    """Require a true integer (not a bool) that is at least `minimum`."""
-    if not isinstance(value, Integral) or isinstance(value, (bool, np.bool_)) or value < minimum:
-        raise ValueError(f"{label} must be an integer of at least {minimum}.")
-
-
-def _require_probability(value: object, label: str) -> None:
-    """Require a finite real number from 0 to 1."""
-    if (
-        not isinstance(value, Real)
-        or isinstance(value, (bool, np.bool_))
-        or not math.isfinite(value)
-        or not 0.0 <= value <= 1.0
-    ):
-        raise ValueError(f"{label} must be a finite number between 0 and 1.")
-
-
-def _require_finite(value: object, label: str) -> None:
-    """Require a finite real number."""
-    if (
-        not isinstance(value, Real)
-        or isinstance(value, (bool, np.bool_))
-        or not math.isfinite(value)
-    ):
-        raise ValueError(f"{label} must be a finite number.")
 
 
 @dataclass(frozen=True)
@@ -62,15 +36,15 @@ class GAConfig:
 
     def __post_init__(self) -> None:
         # Each setting on its own
-        _require_integer(self.population_size, "Population size", 2)
-        _require_integer(self.max_evaluations, "Evaluation budget", 1)
-        _require_integer(self.tournament_size, "Tournament size", 1)
-        _require_integer(self.elite_count, "Elite count", 0)
-        _require_integer(self.seed, "Seed", 0)
-        _require_probability(self.crossover_rate, "Crossover rate")
-        _require_probability(self.mutation_rate, "Mutation rate")
+        require_integer(self.population_size, "Population size", 2)
+        require_integer(self.max_evaluations, "Evaluation budget", 1)
+        require_integer(self.tournament_size, "Tournament size", 1)
+        require_integer(self.elite_count, "Elite count", 0)
+        require_integer(self.seed, "Seed", 0)
+        require_probability(self.crossover_rate, "Crossover rate")
+        require_probability(self.mutation_rate, "Mutation rate")
         if self.stagnation_limit is not None:
-            _require_integer(self.stagnation_limit, "Stagnation limit", 1)
+            require_integer(self.stagnation_limit, "Stagnation limit", 1)
 
         # Settings that depend on each other
         if self.max_evaluations < self.population_size:
@@ -109,21 +83,37 @@ class GenerationStats:
     unique_chromosomes: int
 
     def __post_init__(self) -> None:
-        _require_integer(self.generation, "Generation", 0)
-        _require_integer(self.evaluations, "Evaluations", 1)
-        _require_integer(self.unique_chromosomes, "Unique chromosomes", 1)
+        require_integer(self.generation, "Generation", 0)
+        require_integer(self.evaluations, "Evaluations", 1)
+        require_integer(self.unique_chromosomes, "Unique chromosomes", 1)
         for label, cost in (
             ("Best cost", self.best_cost),
             ("Mean cost", self.mean_cost),
             ("Worst cost", self.worst_cost),
             ("Best-so-far cost", self.best_so_far_cost),
         ):
-            _require_finite(cost, label)
+            require_finite(cost, label)
 
             if cost <= 0:
                 raise ValueError(f"{label} must be positive.")
 
-        if not self.best_cost <= self.mean_cost <= self.worst_cost:
+        # Allow negligible floating-point rounding differences
+        # when checking the mathematical relationship between costs.
+        mean_below_best = self.mean_cost < self.best_cost and not math.isclose(
+            self.mean_cost,
+            self.best_cost,
+            rel_tol=1e-12,
+            abs_tol=1e-12,
+        )
+
+        mean_above_worst = self.mean_cost > self.worst_cost and not math.isclose(
+            self.mean_cost,
+            self.worst_cost,
+            rel_tol=1e-12,
+            abs_tol=1e-12,
+        )
+
+        if self.best_cost > self.worst_cost or mean_below_best or mean_above_worst:
             raise ValueError("Costs must satisfy best <= mean <= worst.")
 
         if self.best_so_far_cost > self.best_cost:
@@ -155,12 +145,12 @@ class GAResult:
         if self.stopped_because not in STOP_REASONS:
             raise ValueError(f"Stop reason must be one of {STOP_REASONS}.")
 
-        _require_finite(self.runtime_seconds, "Runtime")
+        require_finite(self.runtime_seconds, "Runtime")
 
         if self.runtime_seconds < 0:
             raise ValueError("Runtime cannot be negative.")
 
-        _require_finite(self.best_cost, "Best cost")
+        require_finite(self.best_cost, "Best cost")
 
         if self.best_cost <= 0:
             raise ValueError("Best cost must be positive.")
