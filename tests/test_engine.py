@@ -572,3 +572,15 @@ def test_offspring_rejects_invalid_tournament_size(rng):
             0.2,
             rng,
         )
+
+
+def test_crossover_mixes_genes_from_both_parents(rng):
+    parents = [[1, 1, 1], [3, 2, 1]]
+    costs = np.array([18.4, 25.6])
+
+    def mixed_children(crossover_rate):
+        children = create_offspring(parents, costs, 200, 1, crossover_rate, 0.0, rng)
+        return sum(child not in parents for child in children)
+
+    assert mixed_children(0.0) == 0
+    assert mixed_children(1.0) > 0

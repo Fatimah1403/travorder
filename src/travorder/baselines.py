@@ -90,7 +90,7 @@ class BaselineResult:
         )
 
 
-class _BestSoFar:
+class BestSoFar:
     """Track the best evaluated route and its convergence history."""
 
     def __init__(self) -> None:
@@ -146,7 +146,7 @@ def nearest_neighbour(instance: TspInstance) -> BaselineResult:
         route.append(closest)
         unvisited.remove(closest)
 
-    best = _BestSoFar()
+    best = BestSoFar()
     best.record(route, instance.route_length(route))
 
     return best.result("nearest_neighbour", start_time)
@@ -163,7 +163,7 @@ def random_search(
     require_integer(max_evaluations, "Evaluation budget", 1)
 
     start_time = time.perf_counter()
-    best = _BestSoFar()
+    best = BestSoFar()
 
     for _ in range(max_evaluations):
         shuffled = rng.permutation(instance.city_count - 1) + 1
@@ -191,7 +191,7 @@ def brute_force(
         )
 
     start_time = time.perf_counter()
-    best = _BestSoFar()
+    best = BestSoFar()
 
     for order in itertools.permutations(range(1, instance.city_count)):
         # Remove reversed duplicates for symmetric tours.
