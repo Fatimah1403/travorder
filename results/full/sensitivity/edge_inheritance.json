@@ -1,0 +1,42 @@
+{
+  "10": {
+    "crossover_edges_from_parents": {
+      "travorder": 0.7613000000000001,
+      "permutation_ga": 0.777
+    },
+    "mutation_edges_kept": {
+      "travorder": 0.5494000000000001,
+      "permutation_ga": 0.6912999999999999
+    }
+  },
+  "20": {
+    "crossover_edges_from_parents": {
+      "travorder": 0.638325,
+      "permutation_ga": 0.75895
+    },
+    "mutation_edges_kept": {
+      "travorder": 0.5455,
+      "permutation_ga": 0.8198000000000003
+    }
+  },
+  "50": {
+    "crossover_edges_from_parents": {
+      "travorder": 0.5444500000000001,
+      "permutation_ga": 0.7850900000000001
+    },
+    "mutation_edges_kept": {
+      "travorder": 0.52744,
+      "permutation_ga": 0.92306
+    }
+  },
+  "100": {
+    "crossover_edges_from_parents": {
+      "travorder": 0.518635,
+      "permutation_ga": 0.80549
+    },
+    "mutation_edges_kept": {
+      "travorder": 0.514275,
+      "permutation_ga": 0.9607100000000004
+    }
+  }
+}

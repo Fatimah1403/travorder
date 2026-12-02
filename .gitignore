@@ -32,3 +32,13 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+
+# Large experimental fitness histories
+results/**/raw_results.json
+
+# Preliminary experimental runs
+results/smoke/
+results/pilot/
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
